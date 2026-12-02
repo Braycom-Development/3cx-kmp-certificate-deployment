@@ -21,6 +21,8 @@ jobs:
               end = text.index("\n" + tag + "\n", start)
               subprocess.run(["bash", "-n"], input=text[start:end], text=True, check=True)
           PY
+      - name: Sudoers repair regression tests
+        run: sudo python3 tests/test_sudoers_repair.py
       - name: ShellCheck diagnostics
         run: shellcheck -S error setup-kmp-3cx.sh
       - name: Secret scan

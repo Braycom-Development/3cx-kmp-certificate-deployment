@@ -6,6 +6,8 @@ Never pass the PKCS12 password as a KMP script argument: sudo and process logs c
 
 The sudo policy permits the service account to invoke a shell as itself, not as root; only the fixed wrapper with no arguments is authorized as root. Review all effective sudo rules and ensure root-owned scripts, configuration, backup and log paths cannot be modified by the service account. Validate production directory ownership and permissions. A complete privilege-escalation audit is pending.
 
+Installer v1.2 repairs only /etc/sudoers.d/3cxpbx and /etc/sudoers.d/kmp-deploy, when root:root, regular, single-link and in an explicitly allowed non-writable mode. Global syntax and diagnostics must be acceptable before repair, and global visudo validation must pass afterwards. No policy text is edited. Unexpected owners, unsafe modes, links, syntax errors and other invalid files block setup. Check-only reports required repairs without changing modes. A partial repair is not reverted to weaker permissions.
+
 Wildcard key reuse increases blast radius. Protect the uploaded keystore, backups and local password file. Implement retention and log rotation. The incoming keystore is read using the service account permissions; it is not deleted automatically.
 
 The script replaces two PEM files and restarts Nginx. Use a maintenance window and retain a recoverable backup. Rollback is implemented but has not been validated under induced failure.

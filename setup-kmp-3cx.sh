@@ -1,5 +1,5 @@
 #!/bin/bash
-# Braycom | setup-kmp-3cx.sh v1.1 | 2026-12-02
+# Braycom | setup-kmp-3cx.sh v1.2 | 2026-12-02
 # Standalone installer for new 3CX Debian servers. No certificate installation
 # or nginx restart at setup time. Embedded deployment core: v1.1.
 # Usage: sudo bash setup-kmp-3cx.sh [--check-only]
@@ -40,7 +40,7 @@ cleanup() {
         printf 'Regla sudoers nueva retirada por error de instalacion.\n' >&2
     fi
     rm -rf -- "$work"
-    if (( rc != 0 )); then printf 'Instalacion no completada. Revisar el error y repetir; no se reinicio nginx.\n' >&2; fi
+    if (( rc != 0 )); then printf 'Instalacion no completada. Revisar el estado y repetir; no se reinicio nginx.\n' >&2; fi
     exit "$rc"
 }
 trap cleanup EXIT
@@ -62,6 +62,55 @@ root_file() {
     (( (8#$m & 0022) == 0 )) || fail "Archivo modificable por grupo/otros: $p"
 }
 exists() { [[ -e $1 || -L $1 ]]; }
+
+# Only repair known, root-owned, non-writable sudoers drop-ins. Never edit policy.
+inspect_sudoers() {
+    local f m report line matched
+    repair_sudoers=()
+    for f in /etc/sudoers.d/3cxpbx "$RULE"; do
+        exists "$f" || continue
+        root_file "$f"
+        [[ $(stat -c %g -- "$f") == 0 ]] || fail "Grupo sudoers inesperado: $f"
+        m=$(stat -c %a -- "$f")
+        case "$m" in
+            440) ;;
+            400|444|600|640|644) repair_sudoers+=("$f") ;;
+            *) fail "Modo sudoers no apto para autocorreccion: $f ($m)" ;;
+        esac
+    done
+    if report=$(LC_ALL=C visudo -c 2>&1); then
+        return 0
+    fi
+    printf '%s\n' "$report" >&2
+    (( ${#repair_sudoers[@]} )) || fail 'Configuracion sudoers existente invalida.'
+    # Accept only the specific permission diagnostics; reject every other error.
+    while IFS= read -r line; do
+        [[ $line == *': parsed OK' || -z $line ]] && continue
+        matched=0
+        for f in "${repair_sudoers[@]}"; do
+            if [[ $line == "$f: bad permissions, should be mode 0440" ]]; then
+                matched=1
+                break
+            fi
+        done
+        (( matched )) || fail 'Error sudoers no corregible automaticamente.'
+    done <<< "$report"
+    # Explicit -f checks syntax without imposing default owner/mode checks.
+    LC_ALL=C visudo -cf /etc/sudoers >/dev/null || fail 'Error de sintaxis sudoers; no se modifican permisos.'
+    for f in "${repair_sudoers[@]}"; do
+        printf 'AVISO: permiso corregible a 0440: %s\n' "$f"
+    done
+}
+apply_sudoers_repairs() {
+    local f
+    for f in "${repair_sudoers[@]}"; do
+        root_file "$f"
+        [[ $(stat -c %g -- "$f") == 0 ]] || fail "Grupo sudoers inesperado: $f"
+        chmod 0440 -- "$f"
+        printf 'Permisos corregidos a 0440: %s\n' "$f"
+    done
+    LC_ALL=C visudo -c >/dev/null || fail 'Configuracion sudoers invalida despues de corregir permisos.'
+}
 
 discover_tls_endpoints() {
   awk '
@@ -126,7 +175,7 @@ done
 printf 'FQDN: %s\nCertificado: %s\nClave: %s\nEndpoints TLS verificados: %s\n' "$fqdn" "$cert" "$key" "${active[*]}"
 for d in /opt /etc /etc/sudoers.d /usr/local/sbin /var/backups /var/log; do root_dir "$d"; done
 for d in "$CONF" "$BACK"; do if exists "$d"; then root_dir "$d"; fi; done
-visudo -c >/dev/null || fail 'Configuracion sudoers existente invalida.'
+inspect_sudoers
 
 cat > "$work/main.sh" <<'KMP_MAIN_EOF'
 #!/bin/bash
@@ -335,10 +384,16 @@ else
     if exists "$STAGE"; then fail 'Existe staging pero no existe kmp-deploy; revisar manualmente.'; fi
 fi
 if [[ $mode == --check-only ]]; then
+    if (( ${#repair_sudoers[@]} )); then
+        printf '\nPREFLIGHT_REPAIR_REQUIRED: ejecutar sin --check-only para corregir permisos; no se modifico sudoers.\n'
+        exit 2
+    fi
     printf '\nPREFLIGHT_OK: no se instalaron archivos ni se reinicio nginx.\n'
     exit 0
 fi
 [[ -t 0 && -t 1 ]] || fail 'Ejecutar en terminal interactiva; se requieren contrasenas ocultas.'
+info 'Validacion y correccion de permisos sudoers'
+apply_sudoers_repairs
 info 'Usuario de servicio SSH'
 if ! id "$USER_NAME" >/dev/null 2>&1; then
     adduser --disabled-password --gecos '' "$USER_NAME"
@@ -370,8 +425,17 @@ fi
 if ! exists "$LOG"; then install -o root -g root -m 600 /dev/null "$LOG"; else chmod 600 "$LOG"; fi
 chown root:root "$LOG"
 info 'Instalacion de scripts'
-install -o root -g root -m 755 "$work/main.sh" "$MAIN"
-install -o root -g root -m 755 "$work/wrapper.sh" "$WRAP"
+for pair in "$MAIN:main.sh" "$WRAP:wrapper.sh"; do
+    dest=${pair%:*}; src=${pair##*:}
+    if exists "$dest"; then
+        root_file "$dest"
+        cmp -s "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
+        chown root:root "$dest"; chmod 755 "$dest"
+        printf 'Se conserva el script existente: %s\n' "$dest"
+    else
+        install -o root -g root -m 755 "$work/$src" "$dest"
+    fi
+done
 info 'Sudo restringido y pruebas de permisos'
 if ! exists "$RULE"; then
     rule_added=1

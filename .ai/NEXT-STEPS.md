@@ -1,6 +1,6 @@
 # Next steps
 
-1. Test installer on a fresh non-production 3CX.
+1. Retest v1.2 on the existing test PBX: check-only reports repair required; normal setup corrects known modes and succeeds if other checks pass; rerun check-only. Then test on a fresh non-production 3CX.
 2. Audit privileged code paths and effective sudo policy; remove legacy password argument path.
 3. Validate scheduled renewal, password continuity, post-deployment and notifications.
 4. Test rollback under controlled failure.
