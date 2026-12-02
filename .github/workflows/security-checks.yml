@@ -25,6 +25,8 @@ jobs:
         run: sudo python3 tests/test_sudoers_repair.py
       - name: Component matching regression tests
         run: python3 tests/test_component_matches.py
+      - name: Service account regression tests
+        run: python3 tests/test_service_account.py
       - name: ShellCheck diagnostics
         run: shellcheck -S error setup-kmp-3cx.sh
       - name: Secret scan

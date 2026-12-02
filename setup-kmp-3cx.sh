@@ -1,5 +1,5 @@
 #!/bin/bash
-# Braycom | setup-kmp-3cx.sh v1.4 | 2026-12-02
+# Braycom | setup-kmp-3cx.sh v1.5 | 2026-12-02
 # Standalone installer for new 3CX Debian servers. No certificate installation
 # or nginx restart at setup time. Embedded deployment core: v1.1.
 # Usage: sudo bash setup-kmp-3cx.sh [--check-only]
@@ -79,6 +79,33 @@ component_matches() {
     cmp -s -- "$expected" <(head -c "$base" -- "$actual") || return 1
     remaining=$(tail -c "+$((base+1))" -- "$actual" | LC_ALL=C tr -d '\n' | wc -c) || return 1
     [[ $remaining -eq 0 ]]
+}
+
+# Allow the dedicated primary group and only Debian's optional users (GID 100).
+# Never add or remove group memberships. Check numeric IDs as well as names.
+validate_service_account() {
+    local uid gid primary groups group entry name marker resolved members seen=0
+    local -a gids
+    uid=$(id -u "$USER_NAME") || return 1
+    gid=$(id -g "$USER_NAME") || return 1
+    primary=$(id -gn "$USER_NAME") || return 1
+    [[ $uid =~ ^[1-9][0-9]*$ && $gid =~ ^[1-9][0-9]*$ && $primary == "$USER_NAME" ]] || return 1
+    groups=$(id -G "$USER_NAME") || return 1
+    [[ $groups =~ ^[0-9]+(\ [0-9]+)*$ ]] || return 1
+    read -r -a gids <<< "$groups"
+    for group in "${gids[@]}"; do
+        if [[ $group == "$gid" ]]; then
+            seen=1
+        elif [[ $group == 100 ]]; then
+            entry=$(getent group 100) || return 1
+            [[ $entry != *$'\n'* ]] || return 1
+            IFS=: read -r name marker resolved members <<< "$entry"
+            [[ $name == users && $resolved == 100 ]] || return 1
+        else
+            return 1
+        fi
+    done
+    (( seen == 1 ))
 }
 
 # Only repair known, root-owned, non-writable sudoers drop-ins. Never edit policy.
@@ -394,7 +421,7 @@ if exists "$CONF/keystore.pass"; then
 fi
 if exists "$LOG"; then root_file "$LOG"; fi
 if id "$USER_NAME" >/dev/null 2>&1; then
-    [[ $(id -u "$USER_NAME") != 0 && $(id -gn "$USER_NAME") == "$USER_NAME" && $(id -Gn "$USER_NAME") == "$USER_NAME" ]] || fail 'Usuario existente con grupos o UID inesperados; revisar privilegios antes de continuar.'
+    validate_service_account || fail 'Usuario existente con grupos o UID inesperados; revisar privilegios antes de continuar.'
     if exists "$STAGE"; then
         [[ -d $STAGE && ! -L $STAGE && $(stat -c %u -- "$STAGE") == $(id -u "$USER_NAME") ]] || fail 'Directorio de recepcion existente con propietario o tipo inesperado.'
     fi
@@ -416,6 +443,7 @@ info 'Usuario de servicio SSH'
 if ! id "$USER_NAME" >/dev/null 2>&1; then
     adduser --disabled-password --gecos '' "$USER_NAME"
 fi
+validate_service_account || fail 'Usuario creado con grupos o UID inesperados; revisar antes de configurar la contrasena.'
 status=$(passwd -S "$USER_NAME" | awk '{print $2}')
 if [[ $status != P ]]; then
     printf 'Definir una contrasena SSH unica para esta central (guardarla en el gestor autorizado).\n'
@@ -424,7 +452,7 @@ else
     printf 'Se conserva la contrasena SSH existente; no se rota.\n'
 fi
 [[ $(passwd -S "$USER_NAME" | awk '{print $2}') == P ]] || fail 'Usuario sin contrasena activa.'
-[[ $(id -Gn "$USER_NAME") == "$USER_NAME" ]] || fail 'El usuario tiene grupos adicionales; revisar.'
+validate_service_account || fail 'El usuario tiene grupos o UID inesperados; revisar.'
 info 'Directorios y secreto local'
 # Stage is writable only by the deployment account; never read/write its files as root here.
 install -d -o "$USER_NAME" -g "$USER_NAME" -m 700 "$STAGE"

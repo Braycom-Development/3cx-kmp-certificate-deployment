@@ -9,6 +9,9 @@ Review the script, verify SHA256, run sudo bash setup-kmp-3cx.sh --check-only, t
 ## Repairable sudoers permissions
 With v1.2, check-only returns PREFLIGHT_REPAIR_REQUIRED (exit 2) if the only remaining issue is a known repairable mode. Run normal setup to correct the mode to 0440 on the known root-owned files, then verify with visudo -c and repeat check-only. No content changes to existing rules. Other sudoers errors or different installed scripts block setup. The installer retains identical scripts rather than reinstalling them. Since v1.3, the known wrapper is also retained if it differs only by additional LF bytes at EOF. Since v1.4, completely empty lines in the known KMP sudoers rule are also accepted; rule content is preserved. All other content differences still block setup. No service restart occurs during setup.
 
+## Service account groups
+Since v1.5, kmp-deploy must have a nonzero UID and nonzero primary GID named kmp-deploy. The optional users group is accepted only at GID 100 with the expected name. Any other supplemental group or failed identity lookup blocks installation. Existing memberships are preserved. Check id kmp-deploy and sudo -l -U kmp-deploy, and review group-based filesystem access. Do not grant additional privileges to bypass validation.
+
 ## Deployment
 Follow the parameters in README.md. Transfer without post-deployment actions first; confirm the keystore exists under /opt/kmp-certs/. Run the main script with --check and the local password on stdin. Only after CHECK_OK enable the wrapper with no arguments. A deployment restarts Nginx; obtain authorization before proceeding.
 

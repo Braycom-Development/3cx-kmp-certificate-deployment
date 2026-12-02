@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 — 2026-12-02
+- Allow the optional Debian users group (GID 100 and matching name) for the dedicated service account; reject other supplemental groups and UID/GID zero.
+- Validate existing and newly created accounts before configuring credentials and again before installing files. Never change group membership.
+- All 41 local tests passed: 18 component, 10 sudoers repair and 13 account validator tests (mocked NSS). Bash syntax passed; embedded scripts and policy unchanged. Live retest pending.
+
 ## 1.4.0 — 2026-12-02
 - Accept completely empty lines in the existing known KMP sudoers rule without changing its content.
 - Keep strict matching of all remaining rule bytes and reject added, removed or modified privileges.
