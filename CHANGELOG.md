@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 — 2026-12-02
+- Accept completely empty lines in the existing known KMP sudoers rule without changing its content.
+- Keep strict matching of all remaining rule bytes and reject added, removed or modified privileges.
+- Combined regression reproduces manual setup: extra LF in wrapper, blank lines in sudoers and two incorrect file modes. Read-only preflight, repair and repeat preflight pass in isolated fixtures using real visudo.
+- All 28 local regression tests pass; installer and embedded script Bash syntax pass. Embedded deployment core, wrapper and rule are unchanged. Live retest pending.
+
 ## 1.3.0 — 2026-12-02
 - Retain the existing wrapper when the only difference is additional LF bytes at EOF.
 - Keep exact matching for the main script and sudoers rule, including at the second check before installation.

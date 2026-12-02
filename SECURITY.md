@@ -10,6 +10,8 @@ Installer v1.2 repairs only /etc/sudoers.d/3cxpbx and /etc/sudoers.d/kmp-deploy,
 
 Installer v1.3 permits only an exact copy of the known wrapper with additional LF bytes at EOF. It does not normalize internal whitespace, accept extra commands, or relax the comparison of the main script or sudoers rule. Existing trusted-path checks still apply. No unknown component is overwritten.
 
+Installer v1.4 also accepts the known KMP sudoers rule with completely empty lines removed for comparison only. It does not remove spaces, comments, NUL bytes, or modify any installed rule content. Added, removed or altered privileges are rejected before permission repair. Global visudo validation still applies before and after repair. The main script remains strictly matched.
+
 Wildcard key reuse increases blast radius. Protect the uploaded keystore, backups and local password file. Implement retention and log rotation. The incoming keystore is read using the service account permissions; it is not deleted automatically.
 
 The script replaces two PEM files and restarts Nginx. Use a maintenance window and retain a recoverable backup. Rollback is implemented but has not been validated under induced failure.

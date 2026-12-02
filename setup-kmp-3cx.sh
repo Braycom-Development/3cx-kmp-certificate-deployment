@@ -1,5 +1,5 @@
 #!/bin/bash
-# Braycom | setup-kmp-3cx.sh v1.3 | 2026-12-02
+# Braycom | setup-kmp-3cx.sh v1.4 | 2026-12-02
 # Standalone installer for new 3CX Debian servers. No certificate installation
 # or nginx restart at setup time. Embedded deployment core: v1.1.
 # Usage: sudo bash setup-kmp-3cx.sh [--check-only]
@@ -22,7 +22,7 @@ info() { printf '\n== %s ==\n' "$*"; }
 [[ $EUID == 0 ]] || fail 'Ejecutar como root (sudo bash setup-kmp-3cx.sh).'
 [[ $# == 0 || ( $# == 1 && $1 == --check-only ) ]] || fail 'Uso: setup-kmp-3cx.sh [--check-only]'
 mode=${1:-setup}
-for cmd in nginx openssl sudo visudo runuser adduser passwd getent id stat install mktemp awk grep sort cmp head tail tr wc timeout flock systemctl sha256sum chmod chown mv cp rm dirname date cat; do
+for cmd in nginx openssl sudo visudo runuser adduser passwd getent id stat install mktemp awk grep sort cmp head tail tr wc sed timeout flock systemctl sha256sum chmod chown mv cp rm dirname date cat; do
     command -v "$cmd" >/dev/null || fail "Falta dependencia: $cmd (instalarla por el procedimiento autorizado)."
 done
 [[ -x /etc/init.d/nginx && -r /etc/ssl/certs/ca-certificates.crt ]] || fail 'Falta init script de nginx o CA del sistema.'
@@ -63,11 +63,15 @@ root_file() {
 }
 exists() { [[ -e $1 || -L $1 ]]; }
 
-# Exact comparison for all components; the known wrapper may have extra LF bytes at EOF.
-# Do not normalize internal whitespace, strip NULs, or accept a missing final LF.
+# The known wrapper may have extra LF bytes at EOF; the known sudoers rule
+# may contain completely empty lines. All other bytes must match exactly.
 component_matches() {
     local actual=$1 expected=$2 base size remaining
     if cmp -s -- "$actual" "$expected"; then return 0; fi
+    if [[ $actual == "$RULE" ]]; then
+        LC_ALL=C sed '/^$/d' -- "$actual" | cmp -s -- "$expected" -
+        return $?
+    fi
     [[ $actual == "$WRAP" ]] || return 1
     base=$(stat -c %s -- "$expected") || return 1
     size=$(stat -c %s -- "$actual") || return 1

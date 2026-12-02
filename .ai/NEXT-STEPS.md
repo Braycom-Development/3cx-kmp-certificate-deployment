@@ -1,6 +1,6 @@
 # Next steps
 
-1. Retest v1.3 on the existing test PBX: check-only reports repair required; normal setup corrects known modes, preserves the wrapper with extra LF at EOF, and succeeds if other checks pass; rerun check-only. Then test on a fresh non-production 3CX.
+1. Retest v1.4 on the existing test PBX: check-only reports repair required; normal setup corrects known modes, preserves the wrapper with extra LF at EOF and the known sudoers rule with blank lines, and succeeds if other checks pass; rerun check-only. Then test on a fresh non-production 3CX.
 2. Audit privileged code paths and effective sudo policy; remove legacy password argument path.
 3. Validate scheduled renewal, password continuity, post-deployment and notifications.
 4. Test rollback under controlled failure.

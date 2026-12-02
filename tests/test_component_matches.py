@@ -20,11 +20,13 @@ class ComponentMatches(unittest.TestCase):
         self.helper = source[source.index('component_matches() {'):source.index('# Only repair known,')]
         self.original = source.split("<<'KMP_WRAPPER_EOF'\n", 1)[1].split('\nKMP_WRAPPER_EOF\n', 1)[0].encode() + b'\n'
         self.expected.write_bytes(self.original)
+        self.rule_original = source.split("<<'KMP_RULE_EOF'\n", 1)[1].split('\nKMP_RULE_EOF\n', 1)[0].encode() + b'\n'
 
-    def matches(self, data, path=None):
+    def matches(self, data, path=None, expected=None):
         path = path or self.wrapper
         path.write_bytes(data)
-        result = subprocess.run(['bash', '-c', 'set -euo pipefail\nWRAP=$1\n' + self.helper + '\ncomponent_matches "$2" "$3"', '_', str(self.wrapper), str(path), str(self.expected)], capture_output=True)
+        self.expected.write_bytes(self.original if expected is None else expected)
+        result = subprocess.run(['bash', '-c', 'set -euo pipefail\nWRAP=$1\nRULE=$4\n' + self.helper + '\ncomponent_matches "$2" "$3"', '_', str(self.wrapper), str(path), str(self.expected), str(self.rule)], capture_output=True)
         self.assertEqual(path.read_bytes(), data)
         return result.returncode == 0
 
@@ -56,9 +58,35 @@ class ComponentMatches(unittest.TestCase):
         self.assertTrue(self.matches(self.original, self.main))
         self.assertFalse(self.matches(self.original + b'\n', self.main))
 
-    def test_sudoers_strict(self):
-        self.assertTrue(self.matches(self.original, self.rule))
-        self.assertFalse(self.matches(self.original + b'\n', self.rule))
+    def rule_matches(self, data):
+        return self.matches(data, self.rule, self.rule_original)
+
+    def test_sudoers_exact(self):
+        self.assertTrue(self.rule_matches(self.rule_original))
+
+    def test_sudoers_manual_blank_lines(self):
+        self.assertTrue(self.rule_matches(self.rule_original.replace(b'\n', b'\n\n')))
+
+    def test_sudoers_leading_blank_lines(self):
+        self.assertTrue(self.rule_matches(b'\n\n' + self.rule_original))
+
+    def test_sudoers_added_privileges(self):
+        self.assertFalse(self.rule_matches(self.rule_original + b'kmp-deploy ALL=(root) NOPASSWD: ALL\n'))
+
+    def test_sudoers_removed_rule(self):
+        self.assertFalse(self.rule_matches(self.rule_original.split(b'\n', 1)[1]))
+
+    def test_sudoers_modified_rule(self):
+        self.assertFalse(self.rule_matches(self.rule_original.replace(b'NOPASSWD:', b'PASSWD:')))
+
+    def test_sudoers_whitespace_not_empty(self):
+        self.assertFalse(self.rule_matches(self.rule_original + b' \n'))
+
+    def test_sudoers_nul(self):
+        self.assertFalse(self.rule_matches(self.rule_original + b'\x00\n'))
+
+    def test_sudoers_missing_final_lf(self):
+        self.assertFalse(self.rule_matches(self.rule_original[:-1]))
 
 
 if __name__ == '__main__':
