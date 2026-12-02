@@ -8,6 +8,8 @@ The sudo policy permits the service account to invoke a shell as itself, not as 
 
 Installer v1.2 repairs only /etc/sudoers.d/3cxpbx and /etc/sudoers.d/kmp-deploy, when root:root, regular, single-link and in an explicitly allowed non-writable mode. Global syntax and diagnostics must be acceptable before repair, and global visudo validation must pass afterwards. No policy text is edited. Unexpected owners, unsafe modes, links, syntax errors and other invalid files block setup. Check-only reports required repairs without changing modes. A partial repair is not reverted to weaker permissions.
 
+Installer v1.3 permits only an exact copy of the known wrapper with additional LF bytes at EOF. It does not normalize internal whitespace, accept extra commands, or relax the comparison of the main script or sudoers rule. Existing trusted-path checks still apply. No unknown component is overwritten.
+
 Wildcard key reuse increases blast radius. Protect the uploaded keystore, backups and local password file. Implement retention and log rotation. The incoming keystore is read using the service account permissions; it is not deleted automatically.
 
 The script replaces two PEM files and restarts Nginx. Use a maintenance window and retain a recoverable backup. Rollback is implemented but has not been validated under induced failure.

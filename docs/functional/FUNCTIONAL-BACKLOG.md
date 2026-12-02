@@ -14,3 +14,4 @@
 | KMP-010 | Public generic domain support | Planned | Remove organization-specific domain and filename constraints |
 | KMP-011 | Retention, idempotent deploy and hardening | Planned | Bounded backups/logs, skip identical certificates, full privilege audit |
 | KMP-012 | Safe sudoers permission repair and repeatable setup | Implemented; eight isolated tests passed; live retest pending | Check-only does not write; normal setup repairs only known safe files to 0440; reject unrelated errors; retain identical scripts |
+| KMP-013 | Compatibility with known wrapper trailing blank lines | Implemented; ten isolated tests passed; live retest pending | Accept exact wrapper plus LF bytes only; retain existing content; reject other changes and maintain strict matching for other components |

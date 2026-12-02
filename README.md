@@ -13,7 +13,7 @@ sudo bash setup-kmp-3cx.sh
 
 The installer creates a dedicated SSH account, installs a deployment script and wrapper, configures restricted sudo access and prompts for the PKCS12 password locally. It does not replace certificates or restart Nginx during setup.
 
-If preflight returns `PREFLIGHT_REPAIR_REQUIRED` (exit 2), it detected repairable permissions on the known sudoers files. Normal setup corrects them to 0440 after validating ownership, file type and syntax; check-only never changes them. Other sudoers errors still block installation. Identical installed scripts are retained.
+If preflight returns `PREFLIGHT_REPAIR_REQUIRED` (exit 2), it detected repairable permissions on the known sudoers files. Normal setup corrects them to 0440 after validating ownership, file type and syntax; check-only never changes them. Other sudoers errors still block installation. Identical installed scripts are retained. Since v1.3, the known wrapper may also contain additional blank lines (LF bytes only) at EOF; its content is preserved. The main script and sudoers rule still require an exact match.
 
 This version is Braycom-specific: it accepts single-level hostnames under braycom.com and expects the keystore filename braycom-wildcard. Do not change those assumptions without reviewing the implementation.
 

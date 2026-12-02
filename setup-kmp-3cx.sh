@@ -1,5 +1,5 @@
 #!/bin/bash
-# Braycom | setup-kmp-3cx.sh v1.2 | 2026-12-02
+# Braycom | setup-kmp-3cx.sh v1.3 | 2026-12-02
 # Standalone installer for new 3CX Debian servers. No certificate installation
 # or nginx restart at setup time. Embedded deployment core: v1.1.
 # Usage: sudo bash setup-kmp-3cx.sh [--check-only]
@@ -22,7 +22,7 @@ info() { printf '\n== %s ==\n' "$*"; }
 [[ $EUID == 0 ]] || fail 'Ejecutar como root (sudo bash setup-kmp-3cx.sh).'
 [[ $# == 0 || ( $# == 1 && $1 == --check-only ) ]] || fail 'Uso: setup-kmp-3cx.sh [--check-only]'
 mode=${1:-setup}
-for cmd in nginx openssl sudo visudo runuser adduser passwd getent id stat install mktemp awk grep sort cmp head timeout flock systemctl sha256sum chmod chown mv cp rm dirname date cat; do
+for cmd in nginx openssl sudo visudo runuser adduser passwd getent id stat install mktemp awk grep sort cmp head tail tr wc timeout flock systemctl sha256sum chmod chown mv cp rm dirname date cat; do
     command -v "$cmd" >/dev/null || fail "Falta dependencia: $cmd (instalarla por el procedimiento autorizado)."
 done
 [[ -x /etc/init.d/nginx && -r /etc/ssl/certs/ca-certificates.crt ]] || fail 'Falta init script de nginx o CA del sistema.'
@@ -62,6 +62,20 @@ root_file() {
     (( (8#$m & 0022) == 0 )) || fail "Archivo modificable por grupo/otros: $p"
 }
 exists() { [[ -e $1 || -L $1 ]]; }
+
+# Exact comparison for all components; the known wrapper may have extra LF bytes at EOF.
+# Do not normalize internal whitespace, strip NULs, or accept a missing final LF.
+component_matches() {
+    local actual=$1 expected=$2 base size remaining
+    if cmp -s -- "$actual" "$expected"; then return 0; fi
+    [[ $actual == "$WRAP" ]] || return 1
+    base=$(stat -c %s -- "$expected") || return 1
+    size=$(stat -c %s -- "$actual") || return 1
+    (( size > base )) || return 1
+    cmp -s -- "$expected" <(head -c "$base" -- "$actual") || return 1
+    remaining=$(tail -c "+$((base+1))" -- "$actual" | LC_ALL=C tr -d '\n' | wc -c) || return 1
+    [[ $remaining -eq 0 ]]
+}
 
 # Only repair known, root-owned, non-writable sudoers drop-ins. Never edit policy.
 inspect_sudoers() {
@@ -367,7 +381,7 @@ for pair in "$MAIN:main.sh" "$WRAP:wrapper.sh" "$RULE:sudoers"; do
     dest=${pair%:*}; src=${pair##*:}
     if exists "$dest"; then
         root_file "$dest"
-        cmp -s "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
+        component_matches "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
     fi
 done
 if exists "$CONF/keystore.pass"; then
@@ -429,7 +443,7 @@ for pair in "$MAIN:main.sh" "$WRAP:wrapper.sh"; do
     dest=${pair%:*}; src=${pair##*:}
     if exists "$dest"; then
         root_file "$dest"
-        cmp -s "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
+        component_matches "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
         chown root:root "$dest"; chmod 755 "$dest"
         printf 'Se conserva el script existente: %s\n' "$dest"
     else

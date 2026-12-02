@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 — 2026-12-02
+- Retain the existing wrapper when the only difference is additional LF bytes at EOF.
+- Keep exact matching for the main script and sudoers rule, including at the second check before installation.
+- All 18 local regression tests passed (8 sudoers and 10 component matching); live retest pending.
+- Embedded deployment core, wrapper and sudoers rule are byte-for-byte unchanged.
+
 ## 1.2.0 — 2026-12-02
 - Detect and safely repair known sudoers drop-in permissions to 0440 during normal setup; retain read-only preflight with exit 2 for repairable conditions.
 - Reject unexpected sudoers errors and unsafe files; preserve rule content and identical scripts.
