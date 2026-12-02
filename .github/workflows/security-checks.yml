@@ -1,0 +1,29 @@
+name: Script checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify checksum and Bash syntax
+        run: |
+          sha256sum -c SHA256SUMS
+          bash -n setup-kmp-3cx.sh
+          python3 - <<'PY'
+          import pathlib, subprocess
+          text = pathlib.Path("setup-kmp-3cx.sh").read_text()
+          for tag in ("KMP_MAIN_EOF", "KMP_WRAPPER_EOF"):
+              start = text.index("<<'" + tag + "'\n") + len("<<'" + tag + "'\n")
+              end = text.index("\n" + tag + "\n", start)
+              subprocess.run(["bash", "-n"], input=text[start:end], text=True, check=True)
+          PY
+      - name: ShellCheck diagnostics
+        run: shellcheck -S error setup-kmp-3cx.sh
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,13 @@
+# Security considerations
+
+Use only on authorized systems. Restrict SSH to the management network and use a dedicated account with a unique password. The installer does not alter SSH or firewall policy.
+
+Never pass the PKCS12 password as a KMP script argument: sudo and process logs can expose it. Leave arguments empty and use the root-owned local password file (mode 0600). Rotate exposed credentials. The existing deployment core includes an unused legacy argument path; use only the wrapper workflow.
+
+The sudo policy permits the service account to invoke a shell as itself, not as root; only the fixed wrapper with no arguments is authorized as root. Review all effective sudo rules and ensure root-owned scripts, configuration, backup and log paths cannot be modified by the service account. Validate production directory ownership and permissions. A complete privilege-escalation audit is pending.
+
+Wildcard key reuse increases blast radius. Protect the uploaded keystore, backups and local password file. Implement retention and log rotation. The incoming keystore is read using the service account permissions; it is not deleted automatically.
+
+The script replaces two PEM files and restarts Nginx. Use a maintenance window and retain a recoverable backup. Rollback is implemented but has not been validated under induced failure.
+
+Do not publish real passwords, tokens, private keys, certificates, backups, logs, IP addresses or customer details in this repository or issues. Report suspected vulnerabilities through GitHub private vulnerability reporting if enabled, or contact the maintainer privately.

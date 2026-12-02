@@ -1,0 +1,16 @@
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.pass
+*.log
+*.env
+.env*
+*.bak
+*.zip
+braycom-wildcard
+kmp-wildcard
+backup*/

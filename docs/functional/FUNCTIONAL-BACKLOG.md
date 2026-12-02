@@ -1,0 +1,15 @@
+# Functional backlog
+
+| ID | Capability | Status | Acceptance |
+|---|---|---|---|
+| KMP-001 | Dedicated SSH account and restricted sudo | Implemented | Fresh setup and negative privilege tests pass |
+| KMP-002 | PKCS12 transfer and protected local password | Validated on one PBX via manual setup | KMP can transfer and wrapper reads password without argv |
+| KMP-003 | Dynamic FQDN and TLS listeners | Validated on one PBX | Detect actual certificate pair and HTTPS endpoint |
+| KMP-004 | Certificate chain, hostname, lifetime and key checks | Validated on one PBX | Reject invalid inputs before replacement |
+| KMP-005 | Backup, PEM replacement and Nginx restart | Validated on one PBX | Preserve names, owners and modes; verify served certificate |
+| KMP-006 | Rollback | Implemented, unvalidated | Restore previous pair and verify TLS after induced failure |
+| KMP-007 | Persistent logging | Validated on one PBX | EXEC_COMPLETE recorded without secrets |
+| KMP-008 | Standalone setup and preflight | Implemented, syntax checked | Fresh Debian/3CX setup completes without restart |
+| KMP-009 | Scheduled renewal and auto-deployment | Pending validation | New certificate and key served automatically; notifications received |
+| KMP-010 | Public generic domain support | Planned | Remove organization-specific domain and filename constraints |
+| KMP-011 | Retention, idempotent deploy and hardening | Planned | Bounded backups/logs, skip identical certificates, full privilege audit |

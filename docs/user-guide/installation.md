@@ -1,0 +1,19 @@
+# Installation and verification
+
+## Prerequisites
+3CX on Debian with Nginx and SSH running, OpenSSL, sudo and standard Linux utilities. One regular certificate/key pair in /var/lib/3cxpbx/Bin/nginx/conf/Instance1/ named domain_cert_<FQDN>.pem and domain_key_<FQDN>.pem. This version accepts one label under braycom.com. Root access and an approved maintenance window are required.
+
+## Setup
+Review the script, verify SHA256, run sudo bash setup-kmp-3cx.sh --check-only, then run sudo bash setup-kmp-3cx.sh. Set a unique SSH service password and enter the current KMP PKCS12 password twice. Existing passwords are preserved; conflicting scripts are not overwritten. SETUP_OK indicates local setup, not certificate deployment.
+
+## Deployment
+Follow the parameters in README.md. Transfer without post-deployment actions first; confirm the keystore exists under /opt/kmp-certs/. Run the main script with --check and the local password on stdin. Only after CHECK_OK enable the wrapper with no arguments. A deployment restarts Nginx; obtain authorization before proceeding.
+
+## Verification
+Review /var/log/kmp-deploy-3cx.log, the KMP audit and systemctl status nginx. Compare the serial and SHA256 fingerprint served using openssl s_client with the new certificate in KMP, using the actual local TLS port and FQDN. Check the backup directory /var/backups/kmp-3cx/.
+
+## Troubleshooting
+SSH authentication: verify connectivity and login from the management server. Empty staging: verify transfer and permissions. sudo rejection: inspect sudo policy and confirm KMP invokes the wrapper without arguments. Never grant unrestricted root shell permissions. PKCS12 failure: verify local password and certificate chain. TLS failure: inspect Nginx listeners and deployment logs. Do not edit Nginx configuration to bypass validation. Stop and escalate if rollback fails.
+
+## Automation
+Enable renewal and per-destination auto-deployment plus post-deployment actions in KMP. Test the scheduled cycle, password continuity and notifications before leaving unattended. Manual renewal is not proof of automatic deployment.
