@@ -29,6 +29,9 @@ jobs:
         run: python3 tests/test_service_account.py
       - name: Certificate format and core upgrade regression tests
         run: sudo python3 tests/test_certificate_formats.py
+      - name: Nginx line-ending regression tests
+        run: python3 tests/test_nginx_line_endings.py
+        if: ${{ !cancelled() }}
       - name: ShellCheck diagnostics
         run: shellcheck -S error setup-kmp-3cx.sh
       - name: Secret scan

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0 — 2026-12-03
+- Normalize CRLF on the private temporary Nginx configuration dump in installer v1.7 and core v1.3; accept LF and mixed endings without editing live configuration.
+- Recognize exact published core v1.1 and v1.2 hashes for protected backup and migration.
+- All 23 local certificate-format, migration and Nginx extraction tests passed; Bash syntax and embedded sudoers syntax passed. Wrapper and sudoers rule unchanged. Previous CI failed at sudoers repair tests; complete regression, CI investigation and live retest pending.
+
 ## 1.6.0 — 2026-12-03
 - Installer v1.6 and core v1.2 support both known PEM naming schemes in Instance1. Keep the existing Braycom domain and PKCS filename restrictions.
 - Upgrade only the exact published v1.1 core; check-only reports upgrade required. Lock, backup and atomic replacement preserve the existing wrapper, rules and credentials. No certificate replacement or restart during setup.

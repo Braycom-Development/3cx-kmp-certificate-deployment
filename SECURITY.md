@@ -16,6 +16,8 @@ Installer v1.5 allows only the dedicated primary group and optionally users (GID
 
 Installer v1.6 accepts exactly two matched PEM filename schemes within Instance1 and retains the single-label braycom.com restriction. It does not relax certificate hostname, chain or private-key matching checks. The exact published v1.1 deployment core can be upgraded after preflight and effective sudo checks; SHA256 is rechecked under the existing deployment lock, a root-only backup is made, and the syntax-checked new core is installed by atomic rename. Unknown core content, links and unsafe ownership still block migration. Pause automatic deployment during setup. No changes to PEM files or Nginx occur during setup.
 
+Installer v1.7 and core v1.3 remove a trailing CR from each line of the temporary nginx -T dump before parsing. Live configuration is not edited; internal CR bytes are not normalized and incompatible paths still fail. The migration allowlist now includes the exact published core v1.2 SHA256 in addition to v1.1; all previous migration guards apply.
+
 Wildcard key reuse increases blast radius. Protect the uploaded keystore, backups and local password file. Implement retention and log rotation. The incoming keystore is read using the service account permissions; it is not deleted automatically.
 
 The script replaces two PEM files and restarts Nginx. Use a maintenance window and retain a recoverable backup. Rollback is implemented but has not been validated under induced failure.

@@ -25,7 +25,9 @@ def resolver(text):
 
 CORE = embedded('KMP_MAIN_EOF')
 RESOLVER = resolver(SOURCE)
-OLD_CORE = CORE.replace('# Accept only the two known 3CX PEM naming schemes inside Instance1.\n' + RESOLVER, '', 1).replace('KMP 3CX deployment v1.2.', 'KMP 3CX deployment v1.1.').replace('fqdn=$(resolve_certificate_pair "$cert" "$key") || fail \'Certificado, clave o FQDN no compatible con los formatos 3CX admitidos.\'', r"""[[ $cert == "$BASE/"domain_cert_*.pem ]] || fail 'Unexpected certificate path'
+NORMALIZE = next(line for line in CORE.splitlines() if line.startswith('LC_ALL=C sed -i'))
+PREVIOUS_CORE = CORE.replace(NORMALIZE + '\n', '').replace('KMP 3CX deployment v1.3.', 'KMP 3CX deployment v1.2.')
+OLD_CORE = PREVIOUS_CORE.replace('# Accept only the two known 3CX PEM naming schemes inside Instance1.\n' + RESOLVER, '', 1).replace('KMP 3CX deployment v1.2.', 'KMP 3CX deployment v1.1.').replace('fqdn=$(resolve_certificate_pair "$cert" "$key") || fail \'Certificado, clave o FQDN no compatible con los formatos 3CX admitidos.\'', r"""[[ $cert == "$BASE/"domain_cert_*.pem ]] || fail 'Unexpected certificate path'
 fqdn=${cert#"$BASE/domain_cert_"}; fqdn=${fqdn%.pem}
 [[ $fqdn =~ ^[A-Za-z0-9-]+\.braycom\.com$ && $key == "$BASE/domain_key_$fqdn.pem" ]] || fail 'Unexpected FQDN or key path'""")
 
@@ -74,6 +76,9 @@ class CertificateFormats(unittest.TestCase):
     def test_legacy_fixture_matches_published_hash(self):
         self.assertEqual(hashlib.sha256(OLD_CORE.encode()).hexdigest(), OLD_HASH)
 
+    def test_previous_fixture_matches_published_hash(self):
+        self.assertEqual(hashlib.sha256(PREVIOUS_CORE.encode()).hexdigest(), 'f309dffbb1fee8584c29c0300af17d8350e38a432655aee2719541097ad4ddbd')
+
     def test_tls_and_metadata_checks_unchanged(self):
         for line in ('openssl verify -CAfile', 'chown --reference="$cert"', 'chown --reference="$key"', 'cp -a -- "$cert"', 'cp -a -- "$key"'):
             self.assertIn(line, CORE)
@@ -108,6 +113,15 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(backups[0].parent.stat().st_mode), 0o700)
         self.assertNotEqual(self.run_upgrade().returncode, 0)
         self.assertEqual(len(list(self.back.glob('core-v1.1.*'))), 1)
+
+    def test_upgrade_v12(self):
+        self.main.write_text(PREVIOUS_CORE)
+        result = self.run_upgrade()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.main.read_text(), CORE)
+        backups = list(self.back.glob('core-v1.2.*/kmp-deploy-3cx.sh'))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(), PREVIOUS_CORE)
 
     def test_unknown_core_not_overwritten(self):
         self.main.write_text(OLD_CORE + '# local change\n')

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Braycom | setup-kmp-3cx.sh v1.6 | 2026-12-03
+# Braycom | setup-kmp-3cx.sh v1.7 | 2026-12-03
 # Standalone installer for new 3CX Debian servers. No certificate installation
-# or nginx restart at setup time. Embedded deployment core: v1.2.
+# or nginx restart at setup time. Embedded deployment core: v1.3.
 # Usage: sudo bash setup-kmp-3cx.sh [--check-only]
 set -euo pipefail
 set +x
@@ -211,6 +211,7 @@ discover_tls_endpoints() {
 
 info 'Verificacion no disruptiva de 3CX'
 nginx -T > "$work/nginx.conf" 2> "$work/nginx.err" || fail 'nginx -T fallo; revisar configuracion existente.'
+LC_ALL=C sed -i 's/\r$//' "$work/nginx.conf" || fail 'No se pudo normalizar la copia temporal de nginx.'
 systemctl is-active --quiet nginx || fail 'Nginx no esta activo.'
 if ! systemctl is-active --quiet ssh && ! systemctl is-active --quiet sshd; then
     fail 'SSH no esta activo. Revisar el servicio sin cambiar sus politicas de seguridad.'
@@ -238,7 +239,7 @@ inspect_sudoers
 
 cat > "$work/main.sh" <<'KMP_MAIN_EOF'
 #!/bin/bash
-# KMP 3CX deployment v1.2. Install root:root 0755; do not edit as kmp-deploy.
+# KMP 3CX deployment v1.3. Install root:root 0755; do not edit as kmp-deploy.
 set -euo pipefail
 set +x
 umask 077
@@ -288,6 +289,7 @@ trap 'exit 1' HUP INT TERM
 timeout 15 runuser -u kmp-deploy -- head -c 1048577 -- "$STAGE" > "$work/input.p12"
 [[ -s $work/input.p12 && $(stat -c %s "$work/input.p12") -le 1048576 ]] || fail 'Invalid keystore size'
 nginx -T > "$work/nginx.conf" 2> "$work/nginx.err" || fail 'Existing nginx configuration is invalid'
+LC_ALL=C sed -i 's/\r$//' "$work/nginx.conf" || fail 'No se pudo normalizar la copia temporal de nginx.'
 mapfile -t certs < <(awk '$1=="ssl_certificate" {gsub(/[";]/,"",$2); print $2}' "$work/nginx.conf" | sort -u)
 mapfile -t keys < <(awk '$1=="ssl_certificate_key" {gsub(/[";]/,"",$2); print $2}' "$work/nginx.conf" | sort -u)
 [[ ${#certs[@]} == 1 && ${#keys[@]} == 1 ]] || fail 'Expected exactly one certificate/key pair in nginx'
@@ -434,22 +436,26 @@ KMP_RULE_EOF
 bash -n "$work/main.sh"
 bash -n "$work/wrapper.sh"
 visudo -cf "$work/sudoers" >/dev/null || fail 'La regla sudoers propuesta no es valida.'
-# Only the exact published v1.1 core is eligible for migration.
+# Only exact published v1.1 and v1.2 cores are eligible for migration.
 legacy_core_matches() {
     local digest
     digest=$(sha256sum < "$1") || return 1
-    [[ ${digest%% *} == ec630862ea66de8ed2ca669e7a98f9058cc3dde6b626b340c735d2f96347aa13 ]]
+    case "${digest%% *}" in
+        ec630862ea66de8ed2ca669e7a98f9058cc3dde6b626b340c735d2f96347aa13) printf 'v1.1\n' ;;
+        f309dffbb1fee8584c29c0300af17d8350e38a432655aee2719541097ad4ddbd) printf 'v1.2\n' ;;
+        *) return 1 ;;
+    esac
 }
 upgrade_legacy_core() (
-    local expected=$1 backup_dir tmp lockfd
+    local expected=$1 backup_dir tmp lockfd previous
     root_dir "$BACK"
     root_dir "$(dirname -- "$MAIN")"
     if exists "$BACK/.lock"; then root_file "$BACK/.lock"; fi
     exec {lockfd}>>"$BACK/.lock" || fail 'No se pudo abrir el bloqueo de deployment.'
     flock -n "$lockfd" || fail 'Hay un deployment en curso; repetir setup mas tarde.'
     root_file "$MAIN"
-    legacy_core_matches "$MAIN" || fail 'El script anterior cambio; no se actualiza.'
-    backup_dir=$(mktemp -d "$BACK/core-v1.1.XXXXXXXX") || fail 'No se pudo crear backup del script.'
+    previous=$(legacy_core_matches "$MAIN") || fail 'El script anterior cambio; no se actualiza.'
+    backup_dir=$(mktemp -d "$BACK/core-$previous.XXXXXXXX") || fail 'No se pudo crear backup del script.'
     cp -a -- "$MAIN" "$backup_dir/kmp-deploy-3cx.sh" || fail 'No se pudo respaldar el script.'
     cmp -s -- "$MAIN" "$backup_dir/kmp-deploy-3cx.sh" || fail 'Backup del script no coincide.'
     tmp=$(mktemp "$(dirname -- "$MAIN")/.kmp-core.XXXXXXXX") || fail 'No se pudo preparar el nuevo script.'
@@ -458,7 +464,7 @@ upgrade_legacy_core() (
     cmp -s -- "$expected" "$tmp" || fail 'El nuevo script no coincide.'
     bash -n "$tmp" || fail 'Sintaxis del nuevo script invalida.'
     mv -fT -- "$tmp" "$MAIN" || fail 'No se pudo actualizar el script.'
-    printf 'Script actualizado a v1.2; backup: %s\n' "$backup_dir"
+    printf 'Script actualizado a v1.3; backup: %s\n' "$backup_dir"
 )
 
 # An existing different install is not overwritten. Only the known core may migrate.
@@ -468,9 +474,9 @@ for pair in "$MAIN:main.sh" "$WRAP:wrapper.sh" "$RULE:sudoers"; do
     if exists "$dest"; then
         root_file "$dest"
         if ! component_matches "$dest" "$work/$src"; then
-            if [[ $dest == "$MAIN" ]] && legacy_core_matches "$dest"; then
+            if [[ $dest == "$MAIN" ]] && legacy_core_matches "$dest" >/dev/null; then
                 upgrade_main=1
-                printf 'AVISO: script v1.1 reconocido; actualizacion disponible.\n'
+                printf 'AVISO: script anterior reconocido; actualizacion disponible.\n'
             else
                 fail "Existe una version diferente en $dest; no se sobrescribe."
             fi
@@ -542,7 +548,7 @@ for pair in "$MAIN:main.sh" "$WRAP:wrapper.sh"; do
     if exists "$dest"; then
         root_file "$dest"
         if [[ $dest == "$MAIN" ]] && (( upgrade_main )); then
-            legacy_core_matches "$dest" || fail 'El script anterior cambio; no se actualiza.'
+            legacy_core_matches "$dest" >/dev/null || fail 'El script anterior cambio; no se actualiza.'
             continue
         fi
         component_matches "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
