@@ -1,7 +1,7 @@
 #!/bin/bash
-# Braycom | setup-kmp-3cx.sh v1.5 | 2026-12-02
+# Braycom | setup-kmp-3cx.sh v1.6 | 2026-12-03
 # Standalone installer for new 3CX Debian servers. No certificate installation
-# or nginx restart at setup time. Embedded deployment core: v1.1.
+# or nginx restart at setup time. Embedded deployment core: v1.2.
 # Usage: sudo bash setup-kmp-3cx.sh [--check-only]
 set -euo pipefail
 set +x
@@ -157,6 +157,22 @@ apply_sudoers_repairs() {
     LC_ALL=C visudo -c >/dev/null || fail 'Configuracion sudoers invalida despues de corregir permisos.'
 }
 
+# Accept only the two known 3CX PEM naming schemes inside Instance1.
+resolve_certificate_pair() {
+    local cert_path=$1 key_path=$2 name expected_key
+    case "$cert_path" in
+        "$BASE/"domain_cert_*.pem)
+            name=${cert_path#"$BASE/domain_cert_"}; name=${name%.pem}
+            expected_key="$BASE/domain_key_$name.pem" ;;
+        "$BASE/"*-crt.pem)
+            name=${cert_path#"$BASE/"}; name=${name%-crt.pem}
+            expected_key="$BASE/$name-key.pem" ;;
+        *) return 1 ;;
+    esac
+    [[ $name =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.braycom\.com$ && $key_path == "$expected_key" ]] || return 1
+    printf '%s\n' "$name"
+}
+
 discover_tls_endpoints() {
   awk '
     { sub(/#.*/, "") }
@@ -203,9 +219,7 @@ mapfile -t certs < <(awk '$1=="ssl_certificate" {gsub(/[";]/,"",$2); print $2}' 
 mapfile -t keys < <(awk '$1=="ssl_certificate_key" {gsub(/[";]/,"",$2); print $2}' "$work/nginx.conf" | sort -u)
 [[ ${#certs[@]} == 1 && ${#keys[@]} == 1 ]] || fail 'Se esperaba un unico par de certificado y clave en nginx.'
 cert=${certs[0]}; key=${keys[0]}
-[[ $cert == "$BASE/"domain_cert_*.pem ]] || fail 'Ruta de certificado no compatible con el script v1.1.'
-fqdn=${cert#"$BASE/domain_cert_"}; fqdn=${fqdn%.pem}
-[[ $fqdn =~ ^[A-Za-z0-9-]+\.braycom\.com$ && $key == "$BASE/domain_key_$fqdn.pem" ]] || fail 'FQDN o nombre de clave no compatible con el script v1.1.'
+fqdn=$(resolve_certificate_pair "$cert" "$key") || fail 'Certificado, clave o FQDN no compatible con los formatos 3CX admitidos.'
 [[ -f $cert && -f $key && ! -L $cert && ! -L $key ]] || fail 'Los PEM deben ser archivos regulares, no enlaces.'
 mapfile -t endpoints < <(discover_tls_endpoints "$work/nginx.conf")
 (( ${#endpoints[@]} )) || fail 'No hay puertos TLS compatibles en nginx.'
@@ -224,7 +238,7 @@ inspect_sudoers
 
 cat > "$work/main.sh" <<'KMP_MAIN_EOF'
 #!/bin/bash
-# KMP 3CX deployment v1.1. Install root:root 0755; do not edit as kmp-deploy.
+# KMP 3CX deployment v1.2. Install root:root 0755; do not edit as kmp-deploy.
 set -euo pipefail
 set +x
 umask 077
@@ -277,10 +291,23 @@ nginx -T > "$work/nginx.conf" 2> "$work/nginx.err" || fail 'Existing nginx confi
 mapfile -t certs < <(awk '$1=="ssl_certificate" {gsub(/[";]/,"",$2); print $2}' "$work/nginx.conf" | sort -u)
 mapfile -t keys < <(awk '$1=="ssl_certificate_key" {gsub(/[";]/,"",$2); print $2}' "$work/nginx.conf" | sort -u)
 [[ ${#certs[@]} == 1 && ${#keys[@]} == 1 ]] || fail 'Expected exactly one certificate/key pair in nginx'
+# Accept only the two known 3CX PEM naming schemes inside Instance1.
+resolve_certificate_pair() {
+    local cert_path=$1 key_path=$2 name expected_key
+    case "$cert_path" in
+        "$BASE/"domain_cert_*.pem)
+            name=${cert_path#"$BASE/domain_cert_"}; name=${name%.pem}
+            expected_key="$BASE/domain_key_$name.pem" ;;
+        "$BASE/"*-crt.pem)
+            name=${cert_path#"$BASE/"}; name=${name%-crt.pem}
+            expected_key="$BASE/$name-key.pem" ;;
+        *) return 1 ;;
+    esac
+    [[ $name =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.braycom\.com$ && $key_path == "$expected_key" ]] || return 1
+    printf '%s\n' "$name"
+}
 cert=${certs[0]}; key=${keys[0]}
-[[ $cert == "$BASE/"domain_cert_*.pem ]] || fail 'Unexpected certificate path'
-fqdn=${cert#"$BASE/domain_cert_"}; fqdn=${fqdn%.pem}
-[[ $fqdn =~ ^[A-Za-z0-9-]+\.braycom\.com$ && $key == "$BASE/domain_key_$fqdn.pem" ]] || fail 'Unexpected FQDN or key path'
+fqdn=$(resolve_certificate_pair "$cert" "$key") || fail 'Certificado, clave o FQDN no compatible con los formatos 3CX admitidos.'
 [[ -f $cert && -f $key && ! -L $cert && ! -L $key ]] || fail 'Expected regular production files'
 # All sensitive temporary files are inside a root-only directory.
 openssl pkcs12 -in "$work/input.p12" -clcerts -nokeys -passin fd:3 > "$work/leaf.raw" 3<<<"$password"
@@ -407,12 +434,47 @@ KMP_RULE_EOF
 bash -n "$work/main.sh"
 bash -n "$work/wrapper.sh"
 visudo -cf "$work/sudoers" >/dev/null || fail 'La regla sudoers propuesta no es valida.'
-# An existing different install is not overwritten. Escalate or migrate manually.
+# Only the exact published v1.1 core is eligible for migration.
+legacy_core_matches() {
+    local digest
+    digest=$(sha256sum < "$1") || return 1
+    [[ ${digest%% *} == ec630862ea66de8ed2ca669e7a98f9058cc3dde6b626b340c735d2f96347aa13 ]]
+}
+upgrade_legacy_core() (
+    local expected=$1 backup_dir tmp lockfd
+    root_dir "$BACK"
+    root_dir "$(dirname -- "$MAIN")"
+    if exists "$BACK/.lock"; then root_file "$BACK/.lock"; fi
+    exec {lockfd}>>"$BACK/.lock" || fail 'No se pudo abrir el bloqueo de deployment.'
+    flock -n "$lockfd" || fail 'Hay un deployment en curso; repetir setup mas tarde.'
+    root_file "$MAIN"
+    legacy_core_matches "$MAIN" || fail 'El script anterior cambio; no se actualiza.'
+    backup_dir=$(mktemp -d "$BACK/core-v1.1.XXXXXXXX") || fail 'No se pudo crear backup del script.'
+    cp -a -- "$MAIN" "$backup_dir/kmp-deploy-3cx.sh" || fail 'No se pudo respaldar el script.'
+    cmp -s -- "$MAIN" "$backup_dir/kmp-deploy-3cx.sh" || fail 'Backup del script no coincide.'
+    tmp=$(mktemp "$(dirname -- "$MAIN")/.kmp-core.XXXXXXXX") || fail 'No se pudo preparar el nuevo script.'
+    trap 'rm -f -- "$tmp"' EXIT
+    install -o root -g root -m 755 "$expected" "$tmp" || fail 'No se pudo preparar el nuevo script.'
+    cmp -s -- "$expected" "$tmp" || fail 'El nuevo script no coincide.'
+    bash -n "$tmp" || fail 'Sintaxis del nuevo script invalida.'
+    mv -fT -- "$tmp" "$MAIN" || fail 'No se pudo actualizar el script.'
+    printf 'Script actualizado a v1.2; backup: %s\n' "$backup_dir"
+)
+
+# An existing different install is not overwritten. Only the known core may migrate.
+upgrade_main=0
 for pair in "$MAIN:main.sh" "$WRAP:wrapper.sh" "$RULE:sudoers"; do
     dest=${pair%:*}; src=${pair##*:}
     if exists "$dest"; then
         root_file "$dest"
-        component_matches "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
+        if ! component_matches "$dest" "$work/$src"; then
+            if [[ $dest == "$MAIN" ]] && legacy_core_matches "$dest"; then
+                upgrade_main=1
+                printf 'AVISO: script v1.1 reconocido; actualizacion disponible.\n'
+            else
+                fail "Existe una version diferente en $dest; no se sobrescribe."
+            fi
+        fi
     fi
 done
 if exists "$CONF/keystore.pass"; then
@@ -431,6 +493,10 @@ fi
 if [[ $mode == --check-only ]]; then
     if (( ${#repair_sudoers[@]} )); then
         printf '\nPREFLIGHT_REPAIR_REQUIRED: ejecutar sin --check-only para corregir permisos; no se modifico sudoers.\n'
+        exit 2
+    fi
+    if (( ${upgrade_main:-0} )); then
+        printf '\nPREFLIGHT_UPGRADE_REQUIRED: ejecutar setup para actualizar el script conocido; no se modificaron archivos.\n'
         exit 2
     fi
     printf '\nPREFLIGHT_OK: no se instalaron archivos ni se reinicio nginx.\n'
@@ -475,6 +541,10 @@ for pair in "$MAIN:main.sh" "$WRAP:wrapper.sh"; do
     dest=${pair%:*}; src=${pair##*:}
     if exists "$dest"; then
         root_file "$dest"
+        if [[ $dest == "$MAIN" ]] && (( upgrade_main )); then
+            legacy_core_matches "$dest" || fail 'El script anterior cambio; no se actualiza.'
+            continue
+        fi
         component_matches "$dest" "$work/$src" || fail "Existe una version diferente en $dest; no se sobrescribe."
         chown root:root "$dest"; chmod 755 "$dest"
         printf 'Se conserva el script existente: %s\n' "$dest"
@@ -498,6 +568,9 @@ fi
 # Policy lookup only: does not execute the wrapper or restart nginx.
 sudo -u "$USER_NAME" /usr/bin/sudo -n -l -u root "$WRAP" >/dev/null || fail 'El wrapper no esta autorizado por sudoers.'
 runuser -u "$USER_NAME" -- test -w "$STAGE" || fail 'El usuario no puede escribir en staging.'
+if (( upgrade_main )); then
+    upgrade_legacy_core "$work/main.sh"
+fi
 info 'Configuracion local completada'
 complete=1
 printf 'SETUP_OK - No se reemplazaron certificados ni se reinicio nginx.\n'

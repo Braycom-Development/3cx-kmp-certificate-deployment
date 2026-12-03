@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 — 2026-12-03
+- Installer v1.6 and core v1.2 support both known PEM naming schemes in Instance1. Keep the existing Braycom domain and PKCS filename restrictions.
+- Upgrade only the exact published v1.1 core; check-only reports upgrade required. Lock, backup and atomic replacement preserve the existing wrapper, rules and credentials. No certificate replacement or restart during setup.
+- Fifteen new isolated tests passed locally, including both resolver copies, mismatched pairs, domain/path restrictions, core migration, backup and lock contention. Bash syntax passed for installer and embedded scripts. Wrapper and rule are byte-for-byte unchanged. Previous regression suite rerun and live tests pending.
+
 ## 1.5.0 — 2026-12-02
 - Allow the optional Debian users group (GID 100 and matching name) for the dedicated service account; reject other supplemental groups and UID/GID zero.
 - Validate existing and newly created accounts before configuring credentials and again before installing files. Never change group membership.
